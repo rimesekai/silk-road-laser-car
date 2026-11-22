@@ -1,0 +1,8 @@
+# PlatformIO 构建产物与自动下载的库依赖（platformio.ini 已声明依赖，克隆后自动恢复）
+.pio/
+
+# 系统与编辑器杂项
+Thumbs.db
+.DS_Store
+.vscode/
+*.code-workspace
