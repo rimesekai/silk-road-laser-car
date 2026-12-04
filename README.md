@@ -1,4 +1,4 @@
-# 重走古丝路·自动循迹避障智能小车（激光测距版 v3.1）
+# 重走古丝路·自动循迹避障智能小车（激光测距 + 2S/6V 稳压版 v3.2）
 
 **华南理工大学工程创新训练中心 2026 年分散实训项目**——设计并制作一辆在 6.2m × 2m 广告布赛道上全自动循迹、自主绕开 4 处随机障碍、冲过终点线后精准刹停的智能小车，参加"重走古丝路"现场竞赛。
 
@@ -43,14 +43,14 @@
 |---|---|
 | 整机尺寸 | **243.8 × 192 × 125 mm**（合规，余量 6×8×75mm） |
 | 车架 | 双层 5mm 亚克力自制件，**激光切割加工**（1:1 DXF 交付） |
-| 驱动 | 2 × TT 减速电机（尾轴驱动，Ø65mm 轮，轮距 166mm）+ 2 × 牛眼轮前支撑 |
-| 主控 | STM32F103C8T6（BluePill，Cortex-M3 72MHz） |
-| 循迹 | 五路 TCRT5000 红外（极左→极右） |
+| 驱动 | 2 × 磁编码器 TT 减速电机（尾轴驱动，Ø68mm 轮，轮距 166mm）+ 2 × 万向钢珠牛眼轮前支撑 |
+| 主控 | STM32F103C8T6 / 兼容片 APM32F103CBT6（BluePill，Cortex-M3 72MHz） |
+| 循迹 | 五路数字量灰度循迹模块（极左→极右，`PB12~PB15, PB8` FT 5V 耐受） |
 | 测距 | **3 × VL53L0X 激光 ToF**（正前 0° + 左/右 ±25°，Ø7×24mm 遮光筒，离地 56.5mm、上仰 5°，只采信 60~600mm 回波） |
-| 姿态 | MPU6050 陀螺仪（航向锁存与绕障回正） |
-| 显示交互 | 0.96" OLED（0x3C）+ 3 按键 + 蜂鸣器 |
-| 驱动器 | TB6612FNG，20kHz PWM，3S 电池下限幅保护 6V 电机 |
-| 电源 | 3S 18650（11.1V）经开关+5A 保险 → TB6612 VM；LM2596 固定 5V 3A 供逻辑；PB0 分压（1:3）测电压 |
+| 姿态 | MPU6050 陀螺仪（GY-521，航向锁存与绕障回正） |
+| 显示交互 | 0.96" OLED（0x3C）+ 3 按键 + 5V 有源蜂鸣器（支持开机传感器声光自检） |
+| 驱动器 | TB6612FNG，20kHz PWM；VM 接独立 LM2596 6.0V 稳压，放开 `255` 满占空比 |
+| 电源 | **2S 18650（7.4V / 满电 8.4V）** + 2S BMS → 开关+5A 保险 → 6.0V 电机稳压 & 5V 逻辑稳压；PB0 分压（`30kΩ/15kΩ`，3.0×）测电压 |
 
 **激光版核心优势**：遮光筒把视场角压窄到约 16°、上仰 5°，广告布的 1m 外漫反射被 600mm 阈值滤除，彻底规避超声波方案对软布面吸声误判的问题；三路激光以 I2C 动态改址（0x30/0x31/0x32）非阻塞轮询，无卡死隐患。
 
@@ -73,14 +73,17 @@
 ├── 上层电器板_180x120x5_真实上层板.stl   # 3D 预览用真实上层板
 ├── 底板.stl / 上层板.stl                # ⚠️ 历史遗留：内容与文件名互换，勿用于加工！
 │
-├── 寻迹避障小车（激光测距版）部件接线与安装孔位表.docx   # ⭐ 权威接线表（含孔位坐标）
+├── 寻迹避障小车（两节电池版）部件接线与安装孔位表.docx # ⭐ 最新权威接线表（2S + 6V 电机稳压版）
+├── 寻迹避障小车（激光测距版）部件接线与安装孔位表.docx   # 早期 3S 激光版接线表（已升级）
 ├── 寻迹避障小车 部件接线与安装孔位表.docx                # 旧版（双超声波方案），仅存档
+├── 零件1.jpg / 零件2.jpg / 零件3.jpg                     # 实购电控与电机清单核对截图
 │
 ├── firmware/                             # ⭐ STM32 固件工程（PlatformIO）
 │   ├── README.md                         # 调车与上电体检手册（按键/标定/烧录）
 │   ├── PROJECT_HANDOFF.md                # 架构决策与审计修复记录
+│   ├── 一键编译烧录.ps1                  # PowerShell 一键编译烧录（支持 -Clone 兼容片）
 │   ├── include/ + src/                   # BSP + 应用层源码
-│   └── platformio.ini                    # 构建配置
+│   └── platformio.ini                    # 构建配置（含 bluepill_clone 兼容环境）
 │
 ├── 小车制作成本核算与报销明细表.md        # 总成本 175.00 元（上限 200 元）
 ├── 现场答辩PPT策划与问辩指南.md          # 5 分钟 8 页 PPT 架构 + 问辩攻防策略
@@ -99,9 +102,9 @@
 main.cpp  100Hz 调度器 + 七态状态机
    MENU ⇄ SELFTEST / RACE_READY → COUNTDOWN(3s 声光+陀螺二次校零) → RUNNING → FINISH / E-STOP
    │
-   ├─ BSP 层  bsp_motor(TB6612+电压前馈) / bsp_encoder(TIM1+TIM3 四倍频正交)
-   │          bsp_tracker(5路+极性翻转) / bsp_tof(3×VL53L0X 非阻塞+中值滤波)
-   │          bsp_battery(PB0 滑动滤波) / bsp_beep_key(长短按+节拍蜂鸣)
+   ├─ BSP 层  bsp_motor(TB6612 6V满占空比) / bsp_encoder(TIM1+TIM3 四倍频正交)
+   │          bsp_tracker(5路+极性翻转) / bsp_tof(3×VL53L0X 非阻塞+中值滤波+掉线清999)
+   │          bsp_battery(PB0 2S分压滤波) / bsp_beep_key(长短按+开机声光自检)
    │
    └─ APP 层  app_pid(5路加权循迹+丢线记忆+差速斜率限幅，SAFE/FAST 双档)
               app_obstacle(四段式梯形避障 FSM：CONFIRM→TURN_OUT→DIAG_OUT→TURN_PARALLEL
@@ -119,11 +122,12 @@ main.cpp  100Hz 调度器 + 七态状态机
 - **全定点整数 UI**：绕开 STM32 newlib-nano `%f` 空白问题，省约 10KB Flash。
 
 ### 编译与烧录
-```bash
-pio run -d "分散实训/firmware"           # 编译（0 Error / 0 Warning）
-pio run -d "分散实训/firmware" -t upload # ST-Link V2 烧录（SWD: PA13/PA14）
+```powershell
+.\分散实训\firmware\一键编译烧录.ps1         # 一键编译并经 ST-Link V2 烧录（SWD: PA13/PA14）
+.\分散实训\firmware\一键编译烧录.ps1 -Clone  # 若兼容板报 UNEXPECTED idcode，改用此命令
 ```
-当前资源占用：RAM 15.2%（3,108 / 20,480 B），Flash 79.7%（52,252 / 65,536 B），余量充足。
+也可直接使用 PlatformIO：`pio run -d "分散实训/firmware" -t upload`。
+当前资源占用：RAM 15.2%（3,116 / 20,480 B），Flash 80.2%（52,580 / 65,536 B），源码 0 Error / 0 Warning。
 
 ### 上电操作速查
 | 界面 | 按键 | 功能 |
@@ -142,21 +146,21 @@ pio run -d "分散实训/firmware" -t upload # ST-Link V2 烧录（SWD: PA13/PA1
    - 编码器 VCC 接 **3.3V**（接线表写 5V——PB5 非 5V 耐受引脚，照抄会超限）；
    - TB6612 逻辑 VCC 接 **3.3V**（接线表写 5V——VIH 门槛 3.5V 超出 STM32 电平）；
    - I2C 用 **1 分 6** 分线板（总线 5 个从机，接线表的 1 分 4 少 1 个口）；
-   - 其余核对项见 [firmware/README.md](firmware/README.md) 第 2 节（PB0 分压比、11.1V 主电源走线、STL 文件名互换）。
-2. **烧录固件**：ST-Link V2 接 SWDIO/SWCLK/GND/3.3V，执行 `pio run -t upload`。
+   - 其余核对项见 [firmware/README.md](firmware/README.md) 第 2 节（PB0 30k/15k 分压比、6V 稳压输出加 1000µF 电容、STL 文件名互换）。
+2. **烧录固件**：ST-Link V2 接 SWDIO/SWCLK/GND/3.3V，运行 `.\firmware\一键编译烧录.ps1`（兼容板加 `-Clone`）。
 3. **Mode 0 标定**（详见 firmware/README.md 第 4 节）：
-   - 核对电池电压显示、三路 ToF 在线状态（0x30/0x31/0x32）与遮挡响应（6~60cm）；
-   - K3 清零后手转车轮 1 整圈，实测 `CAR_ENC_PULSES_PER_REV` 回填 `bsp_pins.h`（**必做**，默认 390 仅为预估值）；
-   - 电机方向 / 编码器极性不符时用 `bsp_motor_set_inversion()` / `bsp_encoder_set_inversion()` 翻转。
+   - 听开机提示音（短鸣 2 声全在线；长鸣 3 声有传感器离线），核对电池电压显示（2S 满电 ~8.4V）、三路 ToF 在线状态与遮挡响应（6~60cm）；
+   - K3 清零后手转车轮 1 整圈，核对 `CAR_ENC_PULSES_PER_REV`（默认按主流 `13线 × 1:48 × 4` 预设为 `2496.0f`，若批次为 11/16 线请回填实测值）；
+   - 电机方向 / 编码器 / MPU 极性不符时，直接在 `bsp_pins.h` 顶部把对应的 `*_INVERT_*` 开关从 `0` 改为 `1` 即可。
 4. **赛道联调**：首轮用 **SAFE 档**保底，按实测微调 `app_obstacle.cpp` 的 `diag_out_mm`、`pass_parallel_min_mm` 与 `trigger_side_mm`；第 2/3 轮切 **FAST** 冲时间分。
 
 ---
 
 ## 6. 质量状态与验证记录
 
-### 编译验证（2026-11-22，实机工具链）
-- PlatformIO + `ststm32` + GCC 12.3.1：**0 Error / 0 Warning**（唯一警告来自 VL53L0X 第三方库头文件，与项目源码无关）；
-- RAM 15.2% / Flash 80.0%，构建产物走 `%LOCALAPPDATA%` 纯英文路径（规避中文路径链接器故障）。
+### 编译验证（2026-11-27，v3.2 实测前终检）
+- PlatformIO + `ststm32` + GCC 12.3.1：**源码 0 Error / 0 Warning**（唯一警告来自 VL53L0X 第三方库头文件，与项目源码无关）；
+- RAM 15.2%（3,116 B） / Flash 80.2%（52,580 B），构建产物走 `%LOCALAPPDATA%` 纯英文路径（规避中文路径链接器故障）。
 
 ### 已修复的实车级问题（2026-11-22 两轮深度审计）
 1. **编码器计数通道未使能**（TIM1/TIM3 `CCER` 缺 `CC1E|CC2E`）——实车里程/速度/航向备援/避障距离/刹车布防会整体失效；
@@ -168,7 +172,7 @@ pio run -d "分散实训/firmware" -t upload # ST-Link V2 烧录（SWD: PA13/PA1
 7. **ToF 轮询 5ms 门控**——I2C/CPU 占用从 ~70% 压到 <5%，50Hz 帧率零丢失。
 
 ### 已知遗留与现场注意事项
-- **文档矛盾**：激光版接线表 docx 中"编码器 VCC→5V""TB6612 VCC→5V""I2C 1 分 4"三处与固件要求冲突（见第 5 节装配核对），docx 尚未改版，**以固件 README 为准**；
+- **文档矛盾**：《两节电池版》接线表 docx 中仍写有“编码器 VCC→5V”“TB6612 VCC→5V”“I2C 1 分 4”三处问题（见第 5 节装配核对），装车**以固件 README 为准**；另外请留意核心板 `PC13` 板载 LED 是否影响右路 ToF 复位，以及 `1500mAh` 2S 电池加 `1000µF` 电容防掉电复位；
 - 避障几何参数（`trigger_side_mm=180`、`diag_out_mm=190`、`pass_parallel_min_mm=260` 等）为场地实测预留调参项；障碍恰落弯道时的回切表现需赛场观察（加固方案已备，见 PROJECT_HANDOFF.md 第 5 节）；
 - 自检页手挡 ToF 需挡在 **6~60cm** 才显示数字（遮光筒近场滤除为设计行为）；3 秒发车倒计时 800ms 处陀螺二次校零时车身必须完全静止。
 
@@ -199,3 +203,5 @@ pio run -d "分散实训/firmware" -t upload # ST-Link V2 烧录（SWD: PA13/PA1
 | 2026-11-21 | v3.1 | 二次深度审查：悬臂回线补偿、发车二次校零、阶段停稳窗口 |
 | 2026-11-22 | v3.1.1 | 修复编码器 CCER 使能、E-STOP 误回菜单、编码器停滞布防兜底 |
 | 2026-11-22 | v3.1.2 | 第三轮外审加固：RUNNING 停刷 OLED、侧触发 180mm、无条件 10s 布防兜底、MPU 掉线降级恢复、ToF 轮询门控；编译复验 0E0W，RAM 15.2% / Flash 80.0% |
+| 2026-11-23 | v3.2 | 硬件新方案全面适配：2S 7.4V 锂电（30k/15k 3.0× 分压，6.8V 低压报警）、6.0V 稳压电机 VM（放开 255 占空比并按 11.1V→6V 重标 PWM/PID）、68mm 驱动轮 |
+| 2026-11-27 | v3.2+ | 实测前终检加固：磁编码器默认 2496 PPR、ToF 连续掉线清 999、发车清 K3 事件、开机声光自检、5 路极性 `0/1` 开关、`bluepill_clone` 兼容烧录脚本；RAM 15.2% / Flash 80.2% |
