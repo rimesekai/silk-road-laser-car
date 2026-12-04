@@ -24,7 +24,7 @@ void app_brake_init(const AppBrakeConfig_t *config) {
         s_cfg.arm_min_distance_m   = 5.2f;
         s_cfg.arm_fallback_time_ms = 10000;
         s_cfg.max_reverse_pulse_ms = 65;
-        s_cfg.reverse_pwm          = -135;
+        s_cfg.reverse_pwm          = -245;
         s_cfg.min_black_sensors    = 4;
     }
     app_brake_reset();

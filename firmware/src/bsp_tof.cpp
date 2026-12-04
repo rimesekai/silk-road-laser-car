@@ -28,7 +28,20 @@ static uint16_t s_hist[TOF_CH_COUNT][3]  = {
     { TOF_NO_OBSTACLE_MM, TOF_NO_OBSTACLE_MM, TOF_NO_OBSTACLE_MM }
 };
 static uint8_t  s_hist_idx[TOF_CH_COUNT] = { 0, 0, 0 };
+static uint8_t  s_err_streak[TOF_CH_COUNT] = { 0, 0, 0 };
 static uint32_t s_sample_seq = 0;
+
+static void handle_tof_comm_error(int idx) {
+    if (s_err_streak[idx] < 255) {
+        s_err_streak[idx]++;
+    }
+    // 连续 5 次 I2C 失败 (25ms@200Hz) 说明传感器松脱或掉电复位，清空冻结距离防触发幻影绕障
+    if (s_err_streak[idx] >= 5) {
+        s_raw_mm[idx]  = TOF_NO_OBSTACLE_MM;
+        s_filt_mm[idx] = TOF_NO_OBSTACLE_MM;
+        s_hist[idx][0] = s_hist[idx][1] = s_hist[idx][2] = TOF_NO_OBSTACLE_MM;
+    }
+}
 
 static uint16_t median3(uint16_t a, uint16_t b, uint16_t c) {
     if (a > b) { uint16_t t = a; a = b; b = t; }
@@ -80,6 +93,7 @@ uint8_t bsp_tof_init(void) {
         s_filt_mm[i] = TOF_NO_OBSTACLE_MM;
         s_hist[i][0] = s_hist[i][1] = s_hist[i][2] = TOF_NO_OBSTACLE_MM;
         s_hist_idx[i] = 0;
+        s_err_streak[i] = 0;
     }
     delay(20);
 
@@ -127,14 +141,21 @@ void bsp_tof_update(void) {
 
         // 真正非阻塞轮询：先读中断状态寄存器 (0x13)，有新数据才取数，绝不 while 死等
         uint8_t status = s_tof[i].readReg(VL53L0X::RESULT_INTERRUPT_STATUS);
-        if (s_tof[i].last_status != 0 || (status & 0x07) == 0) {
+        if (s_tof[i].last_status != 0) {
+            handle_tof_comm_error(i);
+            continue;
+        }
+        if ((status & 0x07) == 0) {
+            s_err_streak[i] = 0;
             continue;
         }
 
         uint16_t raw = s_tof[i].readReg16Bit(VL53L0X::RESULT_RANGE_STATUS + 10);
         if (s_tof[i].last_status != 0) {
+            handle_tof_comm_error(i);
             continue;
         }
+        s_err_streak[i] = 0;
         s_tof[i].writeReg(VL53L0X::SYSTEM_INTERRUPT_CLEAR, 0x01);
 
         s_raw_mm[i] = raw;

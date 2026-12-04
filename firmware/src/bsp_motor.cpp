@@ -3,8 +3,8 @@
  * @brief TB6612FNG 双路直流减速电机驱动实现
  * @note 特性：
  *       1. 20kHz 高频静音 PWM（TIM2_CH1/CH2 on PA0/PA1）
- *       2. 内置安全限幅 MOTOR_MAX_SAFE_PWM，防止 3S 满电 12.6V 烧毁 6V TT 电机
- *       3. 支持基于 PB0 实测电池电压的前馈补偿，抵消电池掉电带来的车速衰减
+ *       2. 支持 MOTOR_MAX_SAFE_PWM 安全限幅（6V 稳压 VM 下为 255；3S 直连时为 165）
+ *       3. 支持基于 PB0 实测电池电压的前馈补偿（6V 稳压 VM 下默认关闭）
  *       4. 支持 TB6612 短路抱死急刹（IN1=H, IN2=H）
  */
 
@@ -22,9 +22,9 @@ static int16_t apply_safety_and_compensation(int16_t cmd) {
 
 #if ENABLE_BATTERY_COMPENSATION
     float vbat = bsp_battery_get_voltage();
-    // 仅在检测到有效 3S 电池接入 (> 8.5V 且 < 13.5V) 时启用电压前馈补偿
+    // 仅在检测到有效 2S 电池接入 (> 5.8V 且 < 9.0V) 时启用电压前馈补偿
     // 若通过 ST-Link 5V 单独调试无电池供电，则保持原值不放大
-    if (vbat > 8.5f && vbat < 13.5f) {
+    if (vbat > 5.8f && vbat < 9.0f) {
         float scale = BATTERY_NOMINAL_VOLTAGE_V / vbat;
         if (scale < 0.80f) scale = 0.80f;
         if (scale > 1.20f) scale = 1.20f;

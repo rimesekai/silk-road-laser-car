@@ -19,28 +19,28 @@ void app_pid_apply_profile(RaceSpeedProfile_t profile, AppPidController_t *pid) 
     int16_t safe_cap = bsp_motor_get_max_pwm();
 
     if (profile == RACE_PROFILE_FAST) {
-        // 竞速冲刺档（第 2/3 轮冲刺时间分）
-        pid->kp                  = 36.0f;
-        pid->ki                  = 0.20f;
-        pid->kd                  = 9.5f;
-        pid->base_speed          = (safe_cap < 150) ? safe_cap : 145;
-        pid->min_turn_speed      = 72;
+        // 竞速冲刺档（6.0V 稳压 VM 下标定：第 2/3 轮冲刺时间分）
+        pid->kp                  = 62.0f;
+        pid->ki                  = 0.34f;
+        pid->kd                  = 16.0f;
+        pid->base_speed          = (safe_cap < 240) ? safe_cap : 240;
+        pid->min_turn_speed      = 130;
         pid->max_speed           = safe_cap;
-        pid->curve_slowdown_rate = 14.0f;
-        pid->max_diff_rate       = 24.0f;
+        pid->curve_slowdown_rate = 24.0f;
+        pid->max_diff_rate       = 40.0f;
     } else {
-        // 保底求稳档（第 1 轮确保 4 段循迹 + 4 避障 + 20 分刹车全稳拿）
-        pid->kp                  = 30.0f;
-        pid->ki                  = 0.18f;
-        pid->kd                  = 7.5f;
-        pid->base_speed          = (safe_cap < 118) ? safe_cap : 112;
-        pid->min_turn_speed      = 62;
+        // 保底求稳档（6.0V 稳压 VM 下标定：第 1 轮确保 4 段循迹 + 4 避障 + 20 分刹车全稳拿）
+        pid->kp                  = 52.0f;
+        pid->ki                  = 0.30f;
+        pid->kd                  = 13.0f;
+        pid->base_speed          = (safe_cap < 195) ? safe_cap : 195;
+        pid->min_turn_speed      = 110;
         pid->max_speed           = safe_cap;
-        pid->curve_slowdown_rate = 10.5f;
-        pid->max_diff_rate       = 18.0f;
+        pid->curve_slowdown_rate = 18.0f;
+        pid->max_diff_rate       = 30.0f;
     }
 
-    pid->integral_limit = 30.0f;
+    pid->integral_limit = 50.0f;
     pid->integral_zone  = 1.6f;
 }
 
@@ -178,7 +178,7 @@ float app_pid_track_step(AppPidController_t *pid, float dt, float speed_scale,
     int32_t right_cmd = (int32_t)dynamic_base - (int32_t)smooth_diff;
 
 #if ENABLE_SPEED_CLOSED_LOOP
-    // 可选内环编码器速度 PI 闭环：将 PWM 指令线性映射为目标轮速 (约 0.40 cm/s 每 PWM 单位)
+    // 可选内环编码器速度 PI 闭环：将 6.0V VM 下的 PWM 指令线性映射为目标轮速 (约 0.23 cm/s 每 PWM 单位)
     int32_t cur_l = bsp_encoder_get_left_total();
     int32_t cur_r = bsp_encoder_get_right_total();
     float meas_cms_l = ((float)(cur_l - pid->last_enc_l) * CAR_MM_PER_PULSE * 0.1f) / dt;
@@ -186,7 +186,7 @@ float app_pid_track_step(AppPidController_t *pid, float dt, float speed_scale,
     pid->last_enc_l = cur_l;
     pid->last_enc_r = cur_r;
 
-    const float PWM_TO_CMS = 0.40f;
+    const float PWM_TO_CMS = 0.23f;
     float tgt_cms_l = (float)left_cmd * PWM_TO_CMS;
     float tgt_cms_r = (float)right_cmd * PWM_TO_CMS;
 

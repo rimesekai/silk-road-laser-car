@@ -41,12 +41,12 @@ static void enter_stage(ObstacleState_t next_state, uint16_t settle_ms = 60) {
     }
 }
 
-// 负反馈航向保持直行（左转为正 yaw > target -> 需右转 -> 左快右慢）
+// 负反馈航向保持直行（左转为正 yaw > target -> 需右转 -> 左快右慢；按 6.0V VM 标定）
 static void drive_heading_hold(int16_t base_pwm, float target_yaw_deg) {
     float yaw_err = app_mpu_get_yaw() - target_yaw_deg;
-    int16_t adj = (int16_t)(yaw_err * 2.5f);
-    if (adj > 45)  adj = 45;
-    if (adj < -45) adj = -45;
+    int16_t adj = (int16_t)(yaw_err * 4.2f);
+    if (adj > 75)  adj = 75;
+    if (adj < -75) adj = -75;
     bsp_motor_set_speed(base_pwm + adj, base_pwm - adj);
 }
 
@@ -59,7 +59,7 @@ static bool rotate_toward_yaw(float target_yaw_deg, int16_t turn_pwm, float tol_
     int16_t pwm = turn_pwm;
     if (fabsf(err) < 15.0f) {
         pwm = (int16_t)(turn_pwm * 0.65f);
-        if (pwm < 55) pwm = 55;
+        if (pwm < 100) pwm = 100;
     }
     if (err > 0.0f) {
         bsp_motor_set_speed(-pwm, pwm);
@@ -116,9 +116,9 @@ void app_obstacle_init(const AppObstacleConfig_t *config) {
         s_cfg.diag_out_mm          = 190.0f;
         s_cfg.pass_parallel_min_mm = 260.0f;
         s_cfg.pass_parallel_max_mm = 380.0f;
-        s_cfg.turn_pwm             = 88;
-        s_cfg.cruise_pwm           = 105;
-        s_cfg.search_pwm           = 78;
+        s_cfg.turn_pwm             = 155;
+        s_cfg.cruise_pwm           = 185;
+        s_cfg.search_pwm           = 140;
         s_cfg.confirm_frames       = 2;
         s_cfg.cooldown_ms          = 2000;
     }

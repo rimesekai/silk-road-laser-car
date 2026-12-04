@@ -15,20 +15,19 @@ void bsp_init(void) {
     // 3. 初始化按键 (PB3/PA15/PA12) 与蜂鸣器 (PB9)
     bsp_beep_key_init();
 
-    // 4. 初始化 TB6612 双路电机驱动 (20kHz 静音 PWM，自动限幅保护)
+    // 4. 初始化 TB6612 双路电机驱动 (20kHz 静音 PWM，自动限幅保护)与极性开关
     bsp_motor_init(20000);
+    bsp_motor_set_inversion(MOTOR_INVERT_LEFT != 0, MOTOR_INVERT_RIGHT != 0);
 
-    // 5. 初始化双路硬件正交编码器 (TIM1 PA8/PA9 + TIM3 PB4/PB5)
+    // 5. 初始化双路硬件正交编码器 (TIM1 PA8/PA9 + TIM3 PB4/PB5)与极性开关
     bsp_encoder_init();
+    bsp_encoder_set_inversion(ENCODER_INVERT_LEFT != 0, ENCODER_INVERT_RIGHT != 0);
 
     // 6. 初始化五路 TCRT5000 循迹输入
     bsp_tracker_init();
 
     // 7. 恢复并初始化 I2C1 总线，依次枚举三只 VL53L0X (0x30 / 0x31 / 0x32)
     bsp_tof_init();
-
-    // 8. 开机双响提示音
-    bsp_buzzer_beep_pattern(2, 50, 50);
 }
 
 void bsp_update(void) {

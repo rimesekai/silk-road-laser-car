@@ -95,7 +95,10 @@ static void render_menu_page(void) {
     u8g2.drawStr(2, 54, buf);
 
     if (s_ui.bat_low) {
-        u8g2.drawStr(2, 64, "!! LOW BATTERY <9.9V");
+        uint16_t warn10 = (uint16_t)(BATTERY_LOW_WARNING_V * 10.0f + 0.5f);
+        snprintf(buf, sizeof(buf), "!! LOW BATTERY <%u.%uV",
+                 (unsigned)(warn10 / 10), (unsigned)(warn10 % 10));
+        u8g2.drawStr(2, 64, buf);
     } else {
         snprintf(buf, sizeof(buf), "ToF:%d%d%d MPU:%s",
                  s_ui.tof_left_ok ? 1 : 0,

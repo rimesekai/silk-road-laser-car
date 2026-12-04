@@ -1,20 +1,20 @@
-# 项目交接文档 (PROJECT_HANDOFF.md) — 丝路循迹避障小车 v3.0 激光测距版
+# 项目交接文档 (PROJECT_HANDOFF.md) — 丝路循迹避障小车 v3.2（激光测距 + 2S/6V 稳压适配版）
 
 ## 1. 项目概述与当前状态
 
-本项目为华南理工大学工程创新训练中心 2026 年分散实训《重走古丝路·自动循迹避障小车》的完整嵌入式控制固件。硬件方案已从早期双路 HC-SR04 超声波升级为**三路 VL53L0X 激光 ToF（带 Ø7×24mm 遮光筒、上仰 5°）+ PB0 电池电压采样**架构，固件已完成 **v3.0 全面重构 → v3.1 二次审查 → v3.1.1/v3.1.2 第三轮实车级加固**（见第 4 节第 7、8 条）。
+本项目为华南理工大学工程创新训练中心 2026 年分散实训《重走古丝路·自动循迹避障小车》的完整嵌入式控制固件。硬件方案从早期双路 HC-SR04 升级为**三路 VL53L0X 激光 ToF（带 Ø7×24mm 遮光筒、上仰 5°）+ PB0 电池电压采样**，并在最新硬件方案（《寻迹避障小车（两节电池版）部件接线与安装孔位表.docx》与实购清单）中定型为 **2S 7.4V 锂电（30kΩ/15kΩ 3.0× 分压）+ LM2596 6.0V 电机稳压 VM + Ø68mm 驱动轮 + 磁编码器 TT 电机 + 五路数字灰度模块 + APM32/STM32 核心板**。固件已完成 **v3.0 全面重构 → v3.1 二次审查 → v3.1.2 第三轮加固 → v3.2 新版硬件全面适配**。
 
 ## 2. 技术栈与运行环境
 
-- **MCU**：STM32F103C8T6（ARM Cortex-M3，72MHz，64KB Flash / 20KB RAM）
+- **MCU**：STM32F103C8T6 / 兼容片 APM32F103CBT6（ARM Cortex-M3，72MHz，64KB+/20KB RAM）
 - **构建平台**：PlatformIO Core `6.2.0`（通过 `uv tool install platformio` 安装于 `C:\Users\hiayon\.local\bin`，已加入 PATH）
 - **平台与工具链**：`ststm32@20.0.0`、`framework-arduinoststm32@4.30000.0 (3.0.0)`、`toolchain-gccarmnoneeabi@1.120301.0 (12.3.1)`
 - **精简依赖**：仅 `olikraus/U8g2@2.36.18` 与 `pololu/VL53L0X@1.3.1`（已移除全部 Adafruit 生态，MPU6050 改为 90 行原生寄存器直读）
-- **烧录器**：ST-Link V2（SWD：`PA13 / PA14`）
-- **实机工具链编译验证结果（2026-11-22 v3.1.2 第三轮加固后已通过 ✅）**：
+- **烧录器**：ST-Link V2（SWD：`PA13 / PA14`；`platformio.ini` 已内置 `[env:bluepill_clone]`，若实机兼容片报 `UNEXPECTED idcode`，执行 `一键编译烧录.ps1 -Clone` 或 `pio run -e bluepill_clone -t upload`）
+- **实机工具链编译验证结果（2026-11-27 v3.2 实测前终检版已通过 ✅）**：
   - 编译命令：`pio run -d "d:\文件文档\工程实训\分散实训\firmware"`（**项目自身源码 0 Error、0 Warning**；唯一警告来自 VL53L0X 第三方库头文件的 `boolean` 弃用提示，与项目源码无关）
-  - **RAM 占用**：`15.2%`（`3,112 / 20,480 bytes`）
-  - **Flash 占用**：`80.0%`（`52,436 / 65,536 bytes`，余量 13.1KB）
+  - **RAM 占用**：`15.2%`（`3,116 / 20,480 bytes`）
+  - **Flash 占用**：`80.2%`（`52,580 / 65,536 bytes`，余量 13.0KB）
   - **关键 Windows 构建防坑**：已在 `platformio.ini` 配置 `[platformio] build_dir = ${sysenv.LOCALAPPDATA}/pio_builds/silk_road_car`，规避 Windows 下 `arm-none-eabi-ld` 无法打开含中文路径 `firmware.map` 的链接器报错。
 
 ## 3. 目录与模块职责
@@ -64,13 +64,23 @@
    - **v3.1.2：MPU6050 运行中掉线自动降级与恢复**（`app_mpu6050.cpp`）：原 `s_mpu_online` 只在开机定一次，运行中 I2C 连续失败会永远返回冻结航向、绕障死转至超时。现连续 5 次读失败（50ms@100Hz）自动切编码器航向（硬件计数器持续推算，始终可用）；切换瞬间把编码器航向基准**无缝对齐**到掉线前最后一帧陀螺值——轮胎打滑会让两者偏差达十几度，直接切源会让避障航向闭环读到阶跃角并猛打差速；恢复路径不受影响（`reset_yaw` 把两个航向一并清零）。`app_mpu_recalibrate()` 兼做重探测恢复（每次倒计时 800ms 静止与自检页 K3 都会调用），恢复时自动重配量程寄存器（芯片复位后 FS_SEL=0 → 131 LSB/(deg/s)，不重配航向标度会错 2 倍）。
    - **v3.1.2：ToF 轮询内置 5ms 门控**（`bsp_tof.cpp`）：原 `bsp_tof_update()` 在 `loop()` 中不限流，每秒 ~4-5k 次状态寄存器轮询占约 70% I2C/CPU；现 200Hz 门控（50Hz 帧率绝不漏帧——中断标志保持到被清除），占用压到 <5%。**澄清外审误判：Pololu 库 `setTimeout(100)` 只守卫阻塞式 `readRangeContinuousMillimeters()`（本固件从未调用），与 Wire 事务阻塞无关，参数保持原值**。
    - v3.1.2 复验（含无缝接管补丁）：RAM 15.2%（3,112/20,480）、Flash 80.0%（52,436/65,536），0 Error 0 Warning。
+9. **v3.2 新版硬件适配（2026-11-23，适配 2S 电池 + 6.0V 电机稳压 + 68mm 轮 + 实购清单）**：
+   - **2S 电源与分压重配**（`bsp_pins.h`、`bsp_battery.cpp`、`app_ui.cpp`）：`BAT_DIVIDER_RATIO` 改为 `3.0f`（对应 30kΩ/15kΩ 分压），`BATTERY_NOMINAL_VOLTAGE_V` 改为 `7.4f`，`BATTERY_LOW_WARNING_V` 改为 `6.8f`（并修正 `app_ui.cpp` 低压告警为动态格式化 `<6.8V`，消除 `<9.9V` 永久报警；`bsp_battery_is_low()` 阈值下限微调至 `4.5f`）。
+   - **6.0V 稳压电机 VM 适配**（`bsp_pins.h`、`bsp_motor.cpp`）：新增 `MOTOR_VM_IS_REGULATED_6V=1`，放开 `MOTOR_MAX_SAFE_PWM=255`（否则 6V VM 下限幅 165 仅等效 3.88V）；关闭 `ENABLE_BATTERY_COMPENSATION=0`（避免 8.4V 满电时被反比削弱 12%），同时将补偿守卫区间同步更新为 2S 的 `(5.8V, 9.0V)`。
+   - **全车 PWM/PID 基准按 `11.1V → 6.0V` 等效重标**：
+     - `app_pid.cpp`：SAFE `base_speed 195 / min_turn 110 / kp 52 / ki 0.30 / kd 13`；FAST `base_speed 240 / min_turn 130 / kp 62 / ki 0.34 / kd 16`；`PWM_TO_CMS` 同步调整为 `0.23f`。
+     - `app_obstacle.cpp`：`turn_pwm 155 / cruise_pwm 185 / search_pwm 140`，`rotate_toward_yaw` 减速下限抬至 `100`，`drive_heading_hold` 增益与限幅调整为 `4.2f / ±75`。
+     - `app_brake.cpp`：`reverse_pwm` 调整为 `-245`；`main.cpp` Mode 0 自检电机测试 PWM 调整为 `±165`。
+   - **车轮尺寸与磁编码器适配**：`CAR_WHEEL_DIAMETER_MM` 改为 `68.0f`；`CAR_ENC_PULSES_PER_REV` 由占位 `390.0f` 改为蓝色塑料轴 1:48 磁编码器 TT 电机主流值 `2496.0f`（13线 × 48 × 4）。
+   - **实测前终检加固（2026-11-27）**：`bsp_tof.cpp` 连续 5 次 I2C 错误自动清 `999` 防冻结；`main.cpp` 发车清 `K3` 残余事件、开机自检全在线短鸣 2 声 / 任一离线长鸣 3 声告警；`bsp_pins.h` 集中开放 5 个 `0/1` 极性反转开关；`platformio.ini` 预置 `[env:bluepill_clone]` 兼容烧录环境与 `一键编译烧录.ps1`。
+   - v3.2 终检复验：RAM 15.2%（3,116/20,480）、Flash 80.2%（52,580/65,536），源码 0 Error 0 Warning。
 
 ## 5. 后续待办与接手建议 (Next Steps)
 
-1. **接 ST-Link 一键烧录**：拿到小车与 ST-Link V2 后，终端直接执行 `pio run -d "d:\文件文档\工程实训\分散实训\firmware" -t upload` 即可烧录最新固件（无需再下载任何工具链）。
+1. **接 ST-Link 一键烧录**：拿到小车与 ST-Link V2 后，运行 `一键编译烧录.ps1`（或 `pio run -d "d:\文件文档\工程实训\分散实训\firmware" -t upload`）即可离线烧录最新固件；若遇兼容片 `idcode` 不匹配，运行 `一键编译烧录.ps1 -Clone`。
 2. **实物装机标定顺序**：
-   - 先核对硬件 6 项电气提醒（PB5 电平、TB6612 VCC 3.3V、I2C 5 口接入、PB0 分压比、11.1V 电源线、STL 文件名互换）；
-   - 上电进 Mode 0 核验电池电压、3 路 ToF 在线状态 (`0x30/0x31/0x32`)、电机转向、编码器每圈脉冲数 (`CAR_ENC_PULSES_PER_REV`) 与五路循迹黑线极性；
+   - 先核对硬件电气提醒（PB5 编码器改接 3.3V 或串分压、TB6612 VCC 接 3.3V、I2C 5 口上拉、30k/15k 分压比实测、6V 稳压输出空载先调准并加 1000µF 电容、五路灰度模块 92mm 宽度安装位）；
+   - 上电进 Mode 0 核验电池电压、3 路 ToF 在线状态 (`0x30/0x31/0x32`)、电机转向、**磁编码器每圈脉冲数 (`CAR_ENC_PULSES_PER_REV`)** 与五路灰度黑线极性（可长按 K3 翻转）；
    - 按实测结果微调 `app_obstacle.cpp` 中的 `trigger_side_mm (180)`、`diag_out_mm (190)`、`pass_parallel_min_mm (260)` 及 `app_pid.cpp` 的 `SAFE/FAST` 基准速度；
    - 两条 FAST 档现场核对项：①若全程实测能跑进 10s，把 `app_brake.cpp` 的 `arm_fallback_time_ms` 降至 ~7000，避免终点前才布防；②侧触发收窄到 180mm 后，FAST 下需确认斜向来障能在 2 帧确认（~40ms）+ 60ms 停稳窗口内响应而不擦障碍边缘；
    - **弯道避障观察项**：避障以触发瞬间的切线角为基准航向，若赛场实测障碍恰好落在弯道上、出现"绕出后找不到弯过去的黑线"（SEARCH_LINE 440mm 走满才超时回退），再考虑把 ALIGN_LINE 脱线分支改成前向弧线回靠——本轮评审明确不做，避免引入新调参负担。

@@ -155,6 +155,9 @@ void app_mpu_update(void) {
         if (mpu_read_gyro_z_dps(&gz_dps)) {
             s_gyro_fail_streak = 0;
             float rate = gz_dps - s_gyro_z_bias_dps;
+#if MPU_INVERT_YAW
+            rate = -rate;
+#endif
             // 滤除静态微漂 (< 0.45 deg/s)
             if (fabsf(rate) > 0.45f) {
                 s_yaw_mpu_deg += rate * dt;

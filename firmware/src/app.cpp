@@ -11,5 +11,5 @@ void app_init(void) {
     app_obstacle_init(NULL);
     app_brake_init(NULL);
     app_ui_init();
-    app_ui_show_splash("v3.0");
+    app_ui_show_splash("v3.2");
 }

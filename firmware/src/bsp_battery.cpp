@@ -1,6 +1,6 @@
 /**
  * @file bsp_battery.cpp
- * @brief 3S 18650 电池电压 ADC 采样与滑动滤波实现 (PB0)
+ * @brief 2S 18650 电池电压 ADC 采样与滑动滤波实现 (PB0)
  */
 
 #include "bsp_battery.h"
@@ -53,5 +53,5 @@ uint16_t bsp_battery_get_centivolts(void) {
 }
 
 bool bsp_battery_is_low(void) {
-    return (s_voltage_v > 5.0f && s_voltage_v < BATTERY_LOW_WARNING_V);
+    return (s_voltage_v > 4.5f && s_voltage_v < BATTERY_LOW_WARNING_V);
 }

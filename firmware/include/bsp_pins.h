@@ -1,14 +1,14 @@
 /**
  * @file bsp_pins.h
- * @brief STM32F103C8T6 丝路循迹避障小车（激光测距版 v3.0）完整引脚映射与全局配置
- * @note 100% 严格对应《寻迹避障小车（激光测距版）部件接线与安装孔位表.docx》与 car.step
+ * @brief STM32F103C8T6 丝路循迹避障小车（激光测距版 v3.2 - 2S+6V稳压适配版）完整引脚映射与全局配置
+ * @note 对齐《寻迹避障小车（两节电池版）部件接线与安装孔位表.docx》与最新采购零件清单
  *
  * 关键硬件与电气约束（固件级防护）：
  * 1. AFIO 原子重映射：STM32F103 的 AFIO->MAPR 中 SWJ_CFG[2:0] 为只写位（读回为 0）。
  *    每次写 AFIO->MAPR 必须同时写入 SWJ_CFG_JTAGDISABLE | TIM3_REMAP_PARTIALREMAP，
  *    防止二次写入意外重新开启 JTAG 导致 PB3(K1)、PA15(K2)、PB4(右编码器A) 失效。
  * 2. 严禁开启 USART1 (PA9/PA10)：PA9 为左编码器 B 相 (TIM1_CH2)，固件完全禁止初始化 Serial(USART1)。
- * 3. PB5 非 5V 耐受引脚：请组员将编码器 VCC 改接 3.3V，或在 PB5 加 1k/2k 分压电阻。
+ * 3. PB5 非 5V 耐受引脚：请组员将磁编码器 VCC 改接 3.3V，或在 PB5 加 1k/2k 分压电阻。
  * 4. TB6612 VCC 建议接 3.3V（若接 5V，VIH_min=3.5V 超过 STM32 3.3V 电平）。
  * 5. 三路 VL53L0X 遮光筒（Ø7×24mm，离地 56.5mm，上仰 5°）：有效采信区间 60~600 mm。
  */
@@ -25,37 +25,52 @@ extern "C" {
 // 0. 整车物理参数与安全开关（现场调车优先修改区）
 // ==============================================================================
 
-// 电机额定电压安全保护：
-// - 设为 1：若使用 6V 普通 TT 减速电机配 3S 电池 (11.1V~12.6V)，自动限制最高 PWM 防止烧电机/打齿
-// - 设为 0：若使用 12V 减速电机，放开全占空比 (255)
+// 电机供电模式与安全限幅：
+// - 新版两节电池方案：TB6612 VM 由独立 LM2596 稳压至恒定 6.0V，已与 6V TT 电机额定电压匹配，
+//   须放开全占空比 (255)，否则电机最高仅 3.88V 严重动力不足。
+// - 若后续改回无降压直连 3S 电池 (11.1V~12.6V)，将 MOTOR_VM_IS_REGULATED_6V 改为 0 即可恢复 165 安全限幅。
+#define MOTOR_VM_IS_REGULATED_6V    1
 #define MOTOR_IS_6V_TT              1
 
-#if MOTOR_IS_6V_TT
-    #define MOTOR_MAX_SAFE_PWM      165     ///< 3S 满电 12.6V 下约等效 8.1V 峰值，保护 6V TT 电机与齿轮
+#if MOTOR_VM_IS_REGULATED_6V
+    #define MOTOR_MAX_SAFE_PWM      255     ///< VM 已硬件稳压至 6.0V，放开满占空比
+#elif MOTOR_IS_6V_TT
+    #define MOTOR_MAX_SAFE_PWM      165     ///< 3S 直连保护：12.6V 下等效 8.1V 峰值，保护 6V TT 电机
 #else
     #define MOTOR_MAX_SAFE_PWM      255     ///< 12V 电机满占空比
 #endif
 
 // 是否启用编码器内环速度闭环 PI 控制：
-// - 默认 0：开环 PWM + PB0 电池电压实时前馈补偿（免标定编码器 PPR，上电即稳）
+// - 默认 0：开环 PWM（6.0V 稳压供电下速度本身恒定；标定磁编码器 PPR 后可设为 1）
 // - 设为 1：启用左右轮编码器速度闭环（请先在 Mode 0 手转轮胎 1 圈测出精确 CAR_ENC_PULSES_PER_REV 后开启）
 #define ENABLE_SPEED_CLOSED_LOOP    0
 
-// 是否启用电源电压前馈补偿（利用 PB0 实时监测的电池电压自动修正 PWM，消除满电/掉电速度漂移）
-#define ENABLE_BATTERY_COMPENSATION 1
-#define BATTERY_NOMINAL_VOLTAGE_V   11.1f   ///< 3S 18650 标称基准电压 (V)
-#define BATTERY_LOW_WARNING_V       9.9f    ///< 3S 锂电低压保护报警门槛 (3.3V/节)
+// 是否启用电源电压前馈补偿：
+// - 设为 0（新版 2S 方案）：TB6612 VM 由 LM2596 恒压在 6.0V，不随电池掉电漂移；若开启反而会在满电 8.4V 时错误降速
+// - 若改回电池直连 VM，再设为 1
+#define ENABLE_BATTERY_COMPENSATION 0
+#define BATTERY_NOMINAL_VOLTAGE_V   7.4f    ///< 2S 18650 标称基准电压 (V，满电 8.4V)
+#define BATTERY_LOW_WARNING_V       6.8f    ///< 2S 锂电低压报警门槛 (3.4V/节，兼顾 6V/5V 降压模块压差余量)
 
 // PB0 电池电压分压比：V_bat = V_adc * BAT_DIVIDER_RATIO
-// 接线表标注 R1/R2 1:3 分压（R上=3R, R下=1R -> 分压比 4.0，12.6V 对应 3.15V <= 3.3V 安全）
+// 两节电池版接线表：R上 = 30kΩ，R下 = 15kΩ -> 分压比 = (30+15)/15 = 3.0（8.4V 满电对应 2.80V <= 3.3V）
 // 若实测显示电压与万用表不符，按 (万用表实测值 / OLED显示值 * 原值) 微调此宏
-#define BAT_DIVIDER_RATIO           4.0f
+#define BAT_DIVIDER_RATIO           3.0f
 
-// 整车几何参数（直接从 car.step 精确量取）
-#define CAR_WHEEL_DIAMETER_MM       65.0f   ///< 尾轴驱动轮外径 Ø65 mm
+// 整车几何参数（车轮按最新采购清单实标 Ø68mm；轮距 166mm）
+#define CAR_WHEEL_DIAMETER_MM       68.0f   ///< 尾轴磁编码器配套越野轮外径 Ø68 mm
 #define CAR_WHEEL_TRACK_MM          166.0f  ///< 左右驱动轮中心距 (car.step 实测: Y=-83 ~ +83 = 166.0 mm)
-#define CAR_ENC_PULSES_PER_REV      390.0f  ///< 编码器输出轴每圈 4 倍频脉冲数 (请在 Mode 0 实测手转 1 圈校准)
+// 磁编码器 TT 电机（塑料轴常见 1:48 减速比 + 13 线 AB 霍尔磁环）：13 × 48 × 4 = 2496 脉冲/圈
+// （部分商家批次为 11 线=2112 或 16 线=3072，实车上电后仍须进 Mode 0 手转轮胎 1 圈复核！）
+#define CAR_ENC_PULSES_PER_REV      2496.0f ///< 磁编码器输出轴每圈 4 倍频脉冲数 (13线 × 1:48 × 4倍频)
 #define CAR_MM_PER_PULSE            ((3.14159265f * CAR_WHEEL_DIAMETER_MM) / CAR_ENC_PULSES_PER_REV)
+
+// 极性快速反转开关（现场实测若发现电机反转、编码器往负数计或 MPU 左转变负，直接改 0 -> 1 即可，无需翻代码）
+#define MOTOR_INVERT_LEFT           0       ///< 左轮电机方向反转 (0=默认, 1=反转)
+#define MOTOR_INVERT_RIGHT          0       ///< 右轮电机方向反转 (0=默认, 1=反转)
+#define ENCODER_INVERT_LEFT         0       ///< 左编码器计数反转 (前推为负时改 1)
+#define ENCODER_INVERT_RIGHT        0       ///< 右编码器计数反转 (前推为负时改 1)
+#define MPU_INVERT_YAW              0       ///< MPU6050 偏航角反转 (模块反贴导致左转为负时改 1)
 
 // ==============================================================================
 // 1. 五路红外循迹模块 TCRT5000 (S1 ~ S5，物理从左至右)

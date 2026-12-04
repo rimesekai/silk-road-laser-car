@@ -171,6 +171,7 @@ static void switch_system_state(SystemState_t next_state) {
 
         case SYS_STATE_RACE_COUNTDOWN:
             bsp_motor_stop();
+            (void)bsp_key_get_event(KEY_ID_3);
             s_countdown_start_ms = millis();
             s_last_countdown_sec = -1;
             s_countdown_gyro_cal = false;
@@ -184,6 +185,7 @@ static void switch_system_state(SystemState_t next_state) {
             app_pid_reset(NULL);
             app_obstacle_reset();
             app_brake_reset();
+            (void)bsp_key_get_event(KEY_ID_3);
 
             s_prev_speed_enc_sum = 0;
             s_total_dist_m       = 0.0f;
@@ -257,13 +259,13 @@ static void handle_state_selftest(void) {
     if (bsp_key_was_clicked(KEY_ID_2)) {
         s_test_stage = (SelfTestMotorStage_t)(((int)s_test_stage + 1) % TEST_MOT_STAGE_COUNT);
         switch (s_test_stage) {
-            case TEST_MOT_STOP:        bsp_motor_stop();              break;
-            case TEST_MOT_LEFT_FWD:    bsp_motor_set_speed(95, 0);    break;
-            case TEST_MOT_RIGHT_FWD:   bsp_motor_set_speed(0, 95);    break;
-            case TEST_MOT_BOTH_FWD:    bsp_motor_set_speed(95, 95);   break;
-            case TEST_MOT_BOTH_REV:    bsp_motor_set_speed(-95, -95); break;
-            case TEST_MOT_SHORT_BRAKE: bsp_motor_brake();             break;
-            default:                   bsp_motor_stop();              break;
+            case TEST_MOT_STOP:        bsp_motor_stop();                break;
+            case TEST_MOT_LEFT_FWD:    bsp_motor_set_speed(165, 0);     break;
+            case TEST_MOT_RIGHT_FWD:   bsp_motor_set_speed(0, 165);     break;
+            case TEST_MOT_BOTH_FWD:    bsp_motor_set_speed(165, 165);   break;
+            case TEST_MOT_BOTH_REV:    bsp_motor_set_speed(-165, -165); break;
+            case TEST_MOT_SHORT_BRAKE: bsp_motor_brake();               break;
+            default:                   bsp_motor_stop();                break;
         }
         set_state_label(s_mot_stage_names[s_test_stage]);
         bsp_buzzer_beep(35);
@@ -452,7 +454,18 @@ void setup(void) {
     // 2. 初始化上层算法与 OLED UI（含极简 MPU6050 静止零偏校准，请保持车身静止约 0.3s）
     app_init();
 
-    // 3. 展示欢迎启动屏 1.2 秒（期间保持蜂鸣器与后台更新正常运作）
+    // 3. 开机传感器自检提示音：3路 ToF + MPU 全在线短鸣 2 声，任一离线长鸣 3 声告警
+    bool all_sensors_ok = bsp_tof_is_online(TOF_CH_LEFT) &&
+                          bsp_tof_is_online(TOF_CH_CENTER) &&
+                          bsp_tof_is_online(TOF_CH_RIGHT) &&
+                          app_mpu_is_hardware_online();
+    if (all_sensors_ok) {
+        bsp_buzzer_beep_pattern(2, 50, 50);
+    } else {
+        bsp_buzzer_beep_pattern(3, 220, 120);
+    }
+
+    // 4. 展示欢迎启动屏 1.2 秒（期间保持蜂鸣器与后台更新正常运作）
     uint32_t t0 = millis();
     while (millis() - t0 < 1200) {
         bsp_update();
